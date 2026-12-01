@@ -109,6 +109,37 @@ const GLASS_SHAPES = {
       return [{x:0,y:0},{x:w,y:0},{x:tw,y:h},{x:0,y:h}];
     }
   },
+  // Descuadre (out-of-square) pieces: a rectangle whose two opposite sides
+  // differ in length. Params are kept in *visual* terms (left/right,
+  // top/bottom): flips swap the params instead of setting flipH/flipV, and
+  // rotating converts one variant into the other. The longer side always
+  // equals the bounding box (see normalizeDescuadreParams).
+  "descuadre-v": {
+    name: "Descuadre (Left/Right)",
+    category: "trapezoids",
+    params: [
+      {key:"leftHeight", label:"Left Height", defaultFn:(w,h)=>h},
+      {key:"rightHeight", label:"Right Height", defaultFn:(w,h)=>Math.round(h*0.95)}
+    ],
+    thumbParams: {leftHeight:70, rightHeight:50},
+    generate(w, h, params) {
+      const p = normalizeDescuadreParams("descuadre-v", w, h, params);
+      return [{x:0,y:0},{x:w,y:0},{x:w,y:p.rightHeight},{x:0,y:p.leftHeight}];
+    }
+  },
+  "descuadre-h": {
+    name: "Descuadre (Top/Bottom)",
+    category: "trapezoids",
+    params: [
+      {key:"topWidth", label:"Top Width", defaultFn:(w)=>Math.round(w*0.95)},
+      {key:"bottomWidth", label:"Bottom Width", defaultFn:(w)=>w}
+    ],
+    thumbParams: {topWidth:75, bottomWidth:100},
+    generate(w, h, params) {
+      const p = normalizeDescuadreParams("descuadre-h", w, h, params);
+      return [{x:0,y:0},{x:p.bottomWidth,y:0},{x:p.topWidth,y:h},{x:0,y:h}];
+    }
+  },
   "parallelogram": {
     name: "Parallelogram",
     category: "trapezoids",
@@ -465,6 +496,35 @@ const SHAPE_CATEGORIES = [
   { id: "custom", name: "Custom" }
 ];
 
+/** Param keys of each descuadre variant and the glass dimension the longer side spans. */
+const DESCUADRE_SHAPES = {
+  "descuadre-v": { a: "leftHeight", b: "rightHeight", dim: "height" },
+  "descuadre-h": { a: "topWidth", b: "bottomWidth", dim: "width" },
+};
+
+/**
+ * Make descuadre params consistent with the bounding box: the longer side
+ * equals the box dimension, and the difference between the two sides
+ * (the "descuadre") is preserved when the box is resized.
+ * @param {string} shape - "descuadre-v" or "descuadre-h"
+ * @param {number} w - glass width (mm)
+ * @param {number} h - glass height (mm)
+ * @param {Object} params - raw shapeParams
+ * @returns {Object} params with both side keys set
+ */
+function normalizeDescuadreParams(shape, w, h, params) {
+  const cfg = DESCUADRE_SHAPES[shape];
+  const dim = cfg.dim === "height" ? h : w;
+  let a = Number(params[cfg.a]);
+  let b = Number(params[cfg.b]);
+  if (!(a > 0)) a = dim;
+  if (!(b > 0)) b = dim;
+  const shift = dim - Math.max(a, b);
+  a = Math.max(1, Math.min(dim, a + shift));
+  b = Math.max(1, Math.min(dim, b + shift));
+  return { ...params, [cfg.a]: a, [cfg.b]: b };
+}
+
 /**
  * Generate an SVG thumbnail from a shape's points.
  * Calls generate(100, 70, defaultParams) to get points,
@@ -480,6 +540,7 @@ function generateShapeSVG(shapeId) {
   (shapeDef.params || []).forEach(p => {
     defaultParams[p.key] = p.defaultFn(100, 70);
   });
+  Object.assign(defaultParams, shapeDef.thumbParams || {});
 
   let points;
   if (shapeId === "freeform") {
@@ -1428,6 +1489,30 @@ class GlassDesigner {
       const tmp = this.glass.width;
       this.glass.width = this.glass.height;
       this.glass.height = tmp;
+    } else if (DESCUADRE_SHAPES[this.glass.shape]) {
+      // A true 90° CW rotation turns one descuadre variant into the other.
+      const p = normalizeDescuadreParams(
+        this.glass.shape, this.glass.width, this.glass.height, this.glass.shapeParams,
+      );
+      if (this.glass.shape === "descuadre-v") {
+        // Left side becomes top, right side becomes bottom; a slanted bottom
+        // (flipV) ends up as a slanted left side (flipH).
+        this.glass.shape = "descuadre-h";
+        this.glass.shapeParams = { topWidth: p.leftHeight, bottomWidth: p.rightHeight };
+        this.glass.flipH = !!this.glass.flipV;
+      } else {
+        // Bottom becomes left, top becomes right; a straight left side ends
+        // up on top, so the slant moves to the bottom (flipV).
+        this.glass.shape = "descuadre-v";
+        this.glass.shapeParams = { leftHeight: p.bottomWidth, rightHeight: p.topWidth };
+        this.glass.flipV = !this.glass.flipH;
+      }
+      if (this.glass.shape === "descuadre-v") this.glass.flipH = false;
+      else this.glass.flipV = false;
+      const tmp = this.glass.width;
+      this.glass.width = this.glass.height;
+      this.glass.height = tmp;
+      this.updateShapePicker();
     } else {
       // For predefined shapes, cycle through flip combinations
       // to achieve rotation: rotate CW = flipH then swap flips diagonally
@@ -1471,6 +1556,8 @@ class GlassDesigner {
         x: w - p.x,
         y: p.y,
       }));
+    } else if (this.glass.shape === "descuadre-v") {
+      this.swapDescuadreSides();
     } else {
       this.glass.flipH = !this.glass.flipH;
     }
@@ -1488,11 +1575,25 @@ class GlassDesigner {
         x: p.x,
         y: h - p.y,
       }));
+    } else if (this.glass.shape === "descuadre-h") {
+      this.swapDescuadreSides();
     } else {
       this.glass.flipV = !this.glass.flipV;
     }
     this.render();
     this.updateShapeParamsUI();
+  }
+
+  /**
+   * Mirror a descuadre across its slanted axis by swapping its two side
+   * params, so "left"/"right" (or "top"/"bottom") keep their visual meaning.
+   */
+  swapDescuadreSides() {
+    const cfg = DESCUADRE_SHAPES[this.glass.shape];
+    const p = normalizeDescuadreParams(
+      this.glass.shape, this.glass.width, this.glass.height, this.glass.shapeParams,
+    );
+    this.glass.shapeParams = { ...this.glass.shapeParams, [cfg.a]: p[cfg.b], [cfg.b]: p[cfg.a] };
   }
 
   /**
@@ -1791,15 +1892,21 @@ class GlassDesigner {
 
     this.render();
     this.updateShapeParamsUI();
+    this.updateShapePicker();
+  }
 
-    // Update shape picker button
+  /**
+   * Sync the shape picker button's name and icon with the current shape.
+   */
+  updateShapePicker() {
+    const shapeDef = GLASS_SHAPES[this.glass.shape];
     const pickerName = document.getElementById("shape-picker-name");
     const pickerIcon = document.getElementById("shape-picker-icon");
     if (pickerName && shapeDef) {
       pickerName.textContent = shapeDef.name;
     }
     if (pickerIcon) {
-      pickerIcon.innerHTML = generateShapeSVG(shape);
+      pickerIcon.innerHTML = generateShapeSVG(this.glass.shape);
     }
   }
 
@@ -1807,8 +1914,40 @@ class GlassDesigner {
    * Update a shape-specific parameter.
    */
   updateShapeParam(key, value) {
+    const cfg = DESCUADRE_SHAPES[this.glass.shape];
+    if (cfg && (key === cfg.a || key === cfg.b)) {
+      const val = parseFloat(value);
+      if (!(val > 0)) {
+        this.updateShapeParamsUI();
+        return;
+      }
+      this.setDescuadreSide(key, val);
+      return;
+    }
     this.glass.shapeParams[key] = parseFloat(value) || 0;
     this.render();
+  }
+
+  /**
+   * Set one side of a descuadre to an exact length. The other side keeps its
+   * length, and the bounding box grows/shrinks to fit the longer one.
+   * @param {string} key - side param key (e.g. "leftHeight")
+   * @param {number} val - new side length in mm
+   */
+  setDescuadreSide(key, val) {
+    const shape = this.glass.shape;
+    const cfg = DESCUADRE_SHAPES[shape];
+    const p = normalizeDescuadreParams(shape, this.glass.width, this.glass.height, this.glass.shapeParams);
+    const other = key === cfg.a ? cfg.b : cfg.a;
+    this.glass.shapeParams = { ...this.glass.shapeParams, [key]: val, [other]: p[other] };
+    this.glass[cfg.dim] = Math.max(val, p[other]);
+
+    const input = document.getElementById(cfg.dim === "height" ? "glass-height" : "glass-width");
+    if (input) input.value = Math.round(this.glass[cfg.dim]);
+
+    this.setupCanvas();
+    this.render();
+    this.updateShapeParamsUI();
   }
 
   /**
@@ -1883,7 +2022,9 @@ class GlassDesigner {
     if (!container) return;
 
     const shape = this.glass.shape;
-    const params = this.glass.shapeParams;
+    const params = DESCUADRE_SHAPES[shape]
+      ? normalizeDescuadreParams(shape, this.glass.width, this.glass.height, this.glass.shapeParams)
+      : this.glass.shapeParams;
     const t = window.i18n ? window.i18n.t : (key) => key;
     const shapeDef = GLASS_SHAPES[shape];
 
@@ -1966,7 +2107,7 @@ class GlassDesigner {
     // Show side lengths for predefined non-rectangular shapes
     // Shapes with updatePredefinedSideLength support get editable inputs;
     // others get read-only display.
-    const editableShapes = ["rectangle", "trapezoid", "right-trapezoid", "triangle", "right-triangle", "l-shape"];
+    const editableShapes = ["rectangle", "trapezoid", "right-trapezoid", "descuadre-v", "descuadre-h", "triangle", "right-triangle", "l-shape"];
     if (
       !this.isDrawingFreeform &&
       shape !== "rectangle" &&
@@ -2370,6 +2511,49 @@ class GlassDesigner {
           if (hSq > 0) this.glass.height = Math.round(Math.sqrt(hSq));
         } else if (sideIndex === 2) {
           this.glass.shapeParams.topWidth = val;
+        }
+        break;
+      }
+      case "descuadre-v": {
+        // Sides: 0=bottom/top(w), 1=right, 2=slanted, 3=left (same order when flipV)
+        if (sideIndex === 0) {
+          this.glass.width = val;
+        } else if (sideIndex === 1) {
+          this.setDescuadreSide("rightHeight", val);
+          return;
+        } else if (sideIndex === 3) {
+          this.setDescuadreSide("leftHeight", val);
+          return;
+        } else if (sideIndex === 2) {
+          // slant² = w² + diff² → keep the longer side, shorten the other
+          const diffSq = val * val - w * w;
+          if (diffSq < 0) return;
+          const p = normalizeDescuadreParams(shape, w, h, params);
+          const shortKey = p.leftHeight > p.rightHeight ? "rightHeight" : "leftHeight";
+          const newShort = h - Math.sqrt(diffSq);
+          if (newShort <= 0) return;
+          this.glass.shapeParams = { ...p, [shortKey]: Math.round(newShort * 10) / 10 };
+        }
+        break;
+      }
+      case "descuadre-h": {
+        // Sides: 0=bottom, 1=slanted, 2=top, 3=straight side(h)
+        if (sideIndex === 0) {
+          this.setDescuadreSide("bottomWidth", val);
+          return;
+        } else if (sideIndex === 2) {
+          this.setDescuadreSide("topWidth", val);
+          return;
+        } else if (sideIndex === 3) {
+          this.glass.height = val;
+        } else if (sideIndex === 1) {
+          const diffSq = val * val - h * h;
+          if (diffSq < 0) return;
+          const p = normalizeDescuadreParams(shape, w, h, params);
+          const shortKey = p.topWidth > p.bottomWidth ? "bottomWidth" : "topWidth";
+          const newShort = w - Math.sqrt(diffSq);
+          if (newShort <= 0) return;
+          this.glass.shapeParams = { ...p, [shortKey]: Math.round(newShort * 10) / 10 };
         }
         break;
       }

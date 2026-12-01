@@ -12,6 +12,10 @@ const translations = {
 
     // Tools
     tools: "Tools",
+    leftHeight: "Left Height",
+    rightHeight: "Right Height",
+    topWidth: "Top Width",
+    bottomWidth: "Bottom Width",
     select: "Select",
     taladro: "Drill Hole",
     circleHole: "Circle Hole",
@@ -325,6 +329,10 @@ const translations = {
 
     // Herramientas
     tools: "Herramientas",
+    leftHeight: "Alto izquierdo",
+    rightHeight: "Alto derecho",
+    topWidth: "Ancho superior",
+    bottomWidth: "Ancho inferior",
     select: "Seleccionar",
     taladro: "Taladro",
     circleHole: "Resaque Circular",
