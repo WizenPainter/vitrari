@@ -55,14 +55,19 @@ func main() {
 		log.Fatalf("Failed to load templates: %v", err)
 	}
 
+	// Static assets: let browsers and Cloudflare store them, but revalidate on
+	// every use (cheap 304 via Last-Modified) so a deploy is visible at once
+	// instead of serving a stale cached designer.js for hours.
+	staticHandler := noCache(http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
+
 	// Apply global middleware
-	http.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
+	http.Handle("/static/", staticHandler)
 
 	// Create a ServeMux for better routing control
 	mux := http.NewServeMux()
 
 	// Static files
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
+	mux.Handle("/static/", staticHandler)
 
 	// Favicon
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
@@ -1139,4 +1144,12 @@ func handleAuth(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Template error: %v", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
+}
+
+// noCache marks responses as storable but requiring revalidation before reuse.
+func noCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		next.ServeHTTP(w, r)
+	})
 }
