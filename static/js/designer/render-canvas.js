@@ -69,6 +69,9 @@
     ctx.lineJoin = "round";
     ctx.stroke();
 
+    // ---- CPB (polished) edges ----
+    drawCPBEdges();
+
     // ---- works ----
     for (const work of scene.works) drawWork(work);
 
@@ -91,6 +94,37 @@
     return hitAreas;
 
     // ---------- helpers ----------
+
+    function drawCPBEdges() {
+      const sides = scene.outline.sides.filter((sd) => sd.cpb);
+      if (!sides.length) return;
+      ctx.save();
+      ctx.strokeStyle = theme.cpbStroke;
+      ctx.lineWidth = theme.cpbStrokeWidth;
+      ctx.lineCap = "round";
+      for (const sd of sides) {
+        const a = g2c(sd.p1.x, sd.p1.y);
+        const b = g2c(sd.p2.x, sd.p2.y);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      if (scene.outline.cpbMixed) {
+        ctx.fillStyle = theme.cpbText;
+        ctx.font = "700 10px " + theme.fontFamily;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const sd of sides) {
+          if (sd.length * scale < 40) continue;
+          const m = g2c(sd.mid.x, sd.mid.y);
+          // Inside the part (opposite the outward normal; screen Y is flipped)
+          // so the tag never collides with the outer dimension lanes.
+          ctx.fillText("CPB", m.x - sd.normal.x * 14, m.y + sd.normal.y * 14);
+        }
+      }
+      ctx.restore();
+    }
 
     function drawPolygon(points) {
       ctx.beginPath();

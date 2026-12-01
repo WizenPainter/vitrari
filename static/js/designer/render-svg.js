@@ -72,6 +72,27 @@
       ),
     );
 
+    // CPB (polished) edges
+    scene.outline.sides.forEach((sd) => {
+      if (!sd.cpb) return;
+      const a = px(sd.p1.x, sd.p1.y);
+      const c = px(sd.p2.x, sd.p2.y);
+      out.push(
+        `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${c.y.toFixed(
+          1,
+        )}" stroke="${theme.cpbStroke}" stroke-width="${theme.cpbStrokeWidth}" stroke-linecap="round"/>`,
+      );
+      if (scene.outline.cpbMixed && sd.length * scale >= 40) {
+        const m = px(sd.mid.x, sd.mid.y);
+        const off = 18;
+        out.push(
+          `<text x="${(m.x - sd.normal.x * off).toFixed(1)}" y="${(m.y + sd.normal.y * off).toFixed(
+            1,
+          )}" font-size="${Math.round(fontPx * 0.75)}" font-weight="700" fill="${theme.cpbText}" text-anchor="middle" dominant-baseline="central">CPB</text>`,
+        );
+      }
+    });
+
     // works
     scene.works.forEach((work) => drawWork(work));
 

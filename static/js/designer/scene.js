@@ -461,6 +461,15 @@
     opts = opts || {};
     const glass = state.glass;
     const outline = resolveOutline(state.outlinePoints, glass);
+    // CPB (polished edge): null cpbSides = every side; else only listed sides.
+    outline.sides.forEach((side) => {
+      side.cpb =
+        !!glass.cpb &&
+        (!Array.isArray(glass.cpbSides) || glass.cpbSides.includes(side.index));
+    });
+    // Label each polished side only when the finish is mixed (some al corte).
+    outline.cpbMixed =
+      !!glass.cpb && outline.sides.some((sd) => !sd.cpb);
 
     const works = (state.works || []).map((h, i) =>
       resolveWork(h, i, glass, i === state.selectedIndex),
@@ -473,6 +482,7 @@
         thickness: glass.thickness,
         type: glass.type,
         cpb: glass.cpb,
+        cpbSides: Array.isArray(glass.cpbSides) ? glass.cpbSides.slice() : null,
         shape: glass.shape,
       },
       outline,

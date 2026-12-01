@@ -29,6 +29,15 @@ type Elements struct {
 	Notes      []Note          `json:"notes"`
 	Works      []WorkElement   `json:"works,omitempty"`      // parametric works library items
 	GlassShape *GlassShapeMeta `json:"glassShape,omitempty"` // non-rectangular outline metadata
+	EdgeFinish *EdgeFinishMeta `json:"edgeFinish,omitempty"` // CPB (polished edge) selection
+}
+
+// EdgeFinishMeta records which outline sides get CPB (canto pulido). When CPB
+// is on and CPBSides is nil every side is polished; otherwise only the listed
+// side indices (in outline point order) are, and the rest are left al corte.
+type EdgeFinishMeta struct {
+	CPB      bool  `json:"cpb"`
+	CPBSides []int `json:"cpbSides"`
 }
 
 // WorkElement persists a placed parametric work (notch/cutout) from the works

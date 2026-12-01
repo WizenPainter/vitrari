@@ -37,6 +37,15 @@ const translations = {
     glassTypeFrosted: "Frosted",
     cpb: "CPB (Canto Pulido)",
     yes: "Yes",
+    cpbSpecificSides: "Only specific sides",
+    cpbRestAlCorte: "Unchecked sides: al corte (cut edge)",
+    cpbAllSides: "All sides",
+    cpbStraightOnly: "Per-side CPB is available for straight-sided shapes; curved shapes get CPB all around.",
+    alCorte: "Al corte",
+    sideBottom: "Bottom",
+    sideTop: "Top",
+    sideLeft: "Left",
+    sideRight: "Right",
 
     // Holes List
     holesList: "Holes List",
@@ -354,6 +363,15 @@ const translations = {
     glassTypeFrosted: "Frotado",
     cpb: "CPB (Canto Pulido)",
     yes: "Sí",
+    cpbSpecificSides: "Solo lados específicos",
+    cpbRestAlCorte: "Lados sin marcar: al corte",
+    cpbAllSides: "Todos los lados",
+    cpbStraightOnly: "El CPB por lado está disponible en formas de lados rectos; las formas curvas llevan CPB en todo el contorno.",
+    alCorte: "Al corte",
+    sideBottom: "Inferior",
+    sideTop: "Superior",
+    sideLeft: "Izquierdo",
+    sideRight: "Derecho",
 
     // Lista de Resaques
     holesList: "Lista de Resaques",

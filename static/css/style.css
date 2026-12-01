@@ -2013,3 +2013,54 @@ select {
         grid-template-columns: 1fr;
     }
 }
+
+/* ---- CPB per-side selection (designer sidebar) ---- */
+.cpb-sides {
+  margin: 0.35rem 0 0 1.5rem;
+  font-size: 0.8rem;
+}
+.cpb-sides__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+.cpb-sides__list {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+}
+.cpb-sides__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cpb-sides__len {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+.cpb-sides__state {
+  min-width: 3.6rem;
+  text-align: center;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  background: #f1f5f9;
+}
+.cpb-sides__state--cpb {
+  color: #166534;
+  background: #dcfce7;
+}
+.cpb-sides__note {
+  margin: 0.3rem 0 0;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+

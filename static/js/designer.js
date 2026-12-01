@@ -599,6 +599,7 @@ class GlassDesigner {
       thickness: 6,
       type: "clear", // clear, mirror, gray, tinted, frosted
       cpb: false, // Canto Pulido (polished edge)
+      cpbSides: null, // null = CPB on every side; [i,...] = only these sides (rest al corte)
       shape: "rectangle", // rectangle, circle, triangle, etc.
       shapeParams: {}, // Shape-specific parameters
       freeformPoints: [], // Custom polygon points for freeform shape
@@ -2152,6 +2153,7 @@ class GlassDesigner {
     }
 
     container.innerHTML = html;
+    this.renderCPBSidesUI();
   }
 
   /**
@@ -3652,7 +3654,10 @@ class GlassDesigner {
         this.glass.shapeParams = {}; // Reset params for new shape
         this.glass.flipH = false;
         this.glass.flipV = false;
+        const wasSpecific = Array.isArray(this.glass.cpbSides);
+        this.glass.cpbSides = null;
         this.updateGlassShape(shapeId);
+        if (wasSpecific) this.setCPBSpecific(true);
         overlay.remove();
       });
     });
@@ -4148,6 +4153,112 @@ class GlassDesigner {
   updateCPB(cpb) {
     this.glass.cpb = cpb;
     this.render();
+    this.renderCPBSidesUI();
+  }
+
+  /**
+   * Describe the outline's straight sides for CPB selection.
+   * @returns {Array<{index:number,length:number,dir:string}>|null} null when
+   *   the outline is curved (too many segments to pick sides individually)
+   */
+  getCPBSides() {
+    const pts = this.getGlassPoints();
+    const n = pts.length;
+    if (n < 3 || n > 12) return null;
+    let cx = 0, cy = 0;
+    pts.forEach((p) => { cx += p.x; cy += p.y; });
+    cx /= n; cy /= n;
+    return pts.map((p1, i) => {
+      const p2 = pts[(i + 1) % n];
+      const nx = (p1.x + p2.x) / 2 - cx;
+      const ny = (p1.y + p2.y) / 2 - cy;
+      const dir = Math.abs(nx) > Math.abs(ny)
+        ? (nx > 0 ? "sideRight" : "sideLeft")
+        : (ny > 0 ? "sideTop" : "sideBottom");
+      return { index: i, length: Math.hypot(p2.x - p1.x, p2.y - p1.y), dir };
+    });
+  }
+
+  /**
+   * Turn "only specific sides" CPB mode on (all sides checked to start, so the
+   * user unchecks the ones that stay al corte) or off (CPB on every side).
+   */
+  setCPBSpecific(on) {
+    const sides = this.getCPBSides();
+    this.glass.cpbSides = on && sides ? sides.map((sd) => sd.index) : null;
+    this.render();
+    this.renderCPBSidesUI();
+  }
+
+  /** Mark one side as CPB (true) or al corte (false). */
+  toggleCPBSide(index, on) {
+    if (!Array.isArray(this.glass.cpbSides)) return;
+    const set = new Set(this.glass.cpbSides);
+    if (on) set.add(index); else set.delete(index);
+    this.glass.cpbSides = [...set].sort((a, b) => a - b);
+    this.render();
+    this.renderCPBSidesUI();
+  }
+
+  /**
+   * Human-readable CPB summary for print/BOM, e.g.
+   * "1 Bottom, 2 Right — rest al corte". Empty string when CPB is off.
+   */
+  getCPBSummary(t) {
+    if (!this.glass.cpb) return "";
+    const sides = this.getCPBSides();
+    if (!Array.isArray(this.glass.cpbSides) || !sides) return t("cpbAllSides");
+    const picked = sides.filter((sd) => this.glass.cpbSides.includes(sd.index));
+    if (!picked.length) return t("alCorte");
+    if (picked.length === sides.length) return t("cpbAllSides");
+    return picked.map((sd) => `${sd.index + 1} ${t(sd.dir)}`).join(", ") + " — " + t("cpbRestAlCorte");
+  }
+
+  /** Render the per-side CPB controls under the CPB checkbox. */
+  renderCPBSidesUI() {
+    const t = window.i18n ? window.i18n.t : (key) => key;
+    const checkbox = document.getElementById("glass-cpb");
+    if (checkbox) checkbox.checked = !!this.glass.cpb;
+    const container = document.getElementById("cpb-sides");
+    if (!container) return;
+    if (!this.glass.cpb) {
+      container.innerHTML = "";
+      return;
+    }
+    const sides = this.getCPBSides();
+    if (!sides) {
+      // Curved outline: per-side selection doesn't apply; CPB is all-round.
+      this.glass.cpbSides = null;
+      container.innerHTML = `<p class="cpb-sides__note">${t("cpbStraightOnly")}</p>`;
+      return;
+    }
+    const specific = Array.isArray(this.glass.cpbSides);
+    if (specific) {
+      // Drop indices that no longer exist (e.g. after a shape change).
+      this.glass.cpbSides = this.glass.cpbSides.filter((i) => i < sides.length);
+    }
+    let html = `
+      <label class="cpb-sides__toggle">
+        <input type="checkbox" ${specific ? "checked" : ""}
+          onchange="designer.setCPBSpecific(this.checked)">
+        <span>${t("cpbSpecificSides")}</span>
+      </label>`;
+    if (specific) {
+      html += `<div class="cpb-sides__list">`;
+      sides.forEach((sd) => {
+        const on = this.glass.cpbSides.includes(sd.index);
+        html += `
+          <label class="cpb-sides__item">
+            <input type="checkbox" ${on ? "checked" : ""}
+              onchange="designer.toggleCPBSide(${sd.index}, this.checked)">
+            <span class="cpb-sides__name">${sd.index + 1} · ${t(sd.dir)}</span>
+            <span class="cpb-sides__len">${Math.round(sd.length)} mm</span>
+            <span class="cpb-sides__state ${on ? "cpb-sides__state--cpb" : ""}">${on ? "CPB" : t("alCorte")}</span>
+          </label>`;
+      });
+      html += `</div><p class="cpb-sides__note">${t("cpbRestAlCorte")}</p>`;
+    }
+    container.innerHTML = html;
   }
 
   // Get translated glass type name
@@ -5372,6 +5483,7 @@ class GlassDesigner {
         ...this.glass,
         shapeParams: { ...this.glass.shapeParams },
         freeformPoints: this.glass.freeformPoints.map((p) => ({ ...p })),
+        cpbSides: Array.isArray(this.glass.cpbSides) ? this.glass.cpbSides.slice() : null,
       },
       holes: this.holes.map((hole) => ({ ...hole })),
     };
@@ -5413,6 +5525,8 @@ class GlassDesigner {
       type: this.glass.type,
       shape: this.glass.shape,
       cpb: this.glass.cpb,
+      cpbSides: Array.isArray(this.glass.cpbSides) ? this.glass.cpbSides.slice() : null,
+      cpbSummary: this.getCPBSummary(window.i18n ? window.i18n.t : (k) => k),
       painted: paintedAreas > 0,
       paintedAreas: paintedAreas,
     };
@@ -5615,7 +5729,7 @@ class GlassDesigner {
             <div><label style="color: #64748b;">Thickness:</label> <strong>${bom.glass.thickness}mm</strong></div>
             <div><label style="color: #64748b;">Type:</label> <strong style="text-transform: capitalize;">${bom.glass.type}</strong></div>
             ${bom.glass.shape && bom.glass.shape !== "rectangle" ? `<div><label style="color: #64748b;">Shape:</label> <strong style="text-transform: capitalize;">${bom.glass.shape.replace("-", " ")}</strong></div>` : ''}
-            ${bom.glass.cpb ? `<div style="grid-column: 1/-1;"><label style="color: #64748b;">✓ Polished Edge (CPB)</label></div>` : ''}
+            ${bom.glass.cpb ? `<div style="grid-column: 1/-1;"><label style="color: #64748b;">✓ Polished Edge (CPB):</label> <strong>${bom.glass.cpbSummary || ''}</strong></div>` : ''}
             ${bom.glass.painted ? `<div style="grid-column: 1/-1;"><label style="color: #64748b;">Painted Areas:</label> <strong>${bom.glass.paintedAreas} area(s) = ${bom.glass.paintedArea}m²</strong></div>` : ''}
           </div>
         </div>
@@ -5646,6 +5760,7 @@ class GlassDesigner {
         thickness: 6,
         type: "clear",
         cpb: false,
+        cpbSides: null,
         shape: "rectangle",
         shapeParams: {},
         freeformPoints: [],
@@ -5653,6 +5768,9 @@ class GlassDesigner {
         flipV: false,
         ...data.glass,
       };
+      if (Array.isArray(data.glass.cpbSides)) {
+        this.glass.cpbSides = data.glass.cpbSides.slice();
+      }
       // Ensure nested objects are properly copied
       if (data.glass.shapeParams) {
         this.glass.shapeParams = { ...data.glass.shapeParams };
@@ -5694,9 +5812,11 @@ class GlassDesigner {
     this.glass.freeformPoints = [];
     this.glass.flipH = false;
     this.glass.flipV = false;
+    this.glass.cpbSides = null;
     this.isDrawingFreeform = false;
     this.freeformTempPoints = [];
     this.render();
+    this.renderCPBSidesUI();
 
     // Reset shape picker button
     const pickerName = document.getElementById("shape-picker-name");
@@ -5899,7 +6019,7 @@ class GlassDesigner {
                       </div>` : ""}
                       ${this.glass.cpb ? `<div class="print-property">
                           <span class="print-property-label">${t("cpb")}:</span>
-                          <span>${t("yes")}</span>
+                          <span>${this.getCPBSummary(t)}</span>
                       </div>` : ''}
                       <div class="print-property">
                           <span class="print-property-label">${t("totalHolesClips")}:</span>
@@ -6091,6 +6211,10 @@ async function loadDesignFromBackend(designId) {
         freeformPoints: glassShape.freeformPoints || [],
         flipH: glassShape.flipH || false,
         flipV: glassShape.flipV || false,
+        cpb: !!design.elements?.edgeFinish?.cpb,
+        cpbSides: Array.isArray(design.elements?.edgeFinish?.cpbSides)
+          ? design.elements.edgeFinish.cpbSides
+          : null,
       },
       holes: holes,
     });
@@ -6594,6 +6718,14 @@ function convertToBackendFormat(holes, glassData) {
       freeformPoints: glassData.freeformPoints || [],
       flipH: glassData.flipH || false,
       flipV: glassData.flipV || false,
+    };
+  }
+
+  // CPB edge finish (also for plain rectangles)
+  if (glassData) {
+    elements.edgeFinish = {
+      cpb: !!glassData.cpb,
+      cpbSides: Array.isArray(glassData.cpbSides) ? glassData.cpbSides.slice() : null,
     };
   }
 

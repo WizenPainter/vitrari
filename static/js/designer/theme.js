@@ -25,6 +25,9 @@
       glassFill: "rgba(86, 156, 214, 0.06)",
       glassStroke: "#7fd1ff", // cyan part outline (AutoCAD-ish)
       glassStrokeWidth: 1.5,
+      cpbStroke: "#5fe08a", // polished (CPB) edges
+      cpbStrokeWidth: 4,
+      cpbText: "#5fe08a",
 
       workFill: "rgba(15, 22, 32, 0.85)",
       workStroke: "#ff9d52", // amber cutouts
@@ -60,6 +63,9 @@
       glassFill: "#ffffff",
       glassStroke: "#111111",
       glassStrokeWidth: 1.4,
+      cpbStroke: "#111111",
+      cpbStrokeWidth: 4.5,
+      cpbText: "#111111",
 
       workFill: "#ffffff",
       workStroke: "#111111",
